@@ -1,4 +1,8 @@
-process.loadEnvFile(__dirname + '/.env'); // must stay first
+try {
+  process.loadEnvFile(__dirname + '/.env'); // must stay first
+} catch (err) {
+  if (err.code !== 'ENOENT') throw err; // no .env file on Render
+}
 
 const express = require('express');
 const db = require('./db');
@@ -6,7 +10,7 @@ const { requireLogin } = require('./middleware');
 
 for (const key of ['DATABASE_URL', 'BREVO_API_KEY', 'SENDER_EMAIL', 'OTP_SECRET']) {
   if (!process.env[key]) {
-    console.error(`Missing ${key} in .env`);
+    console.error(`Missing environment variable: ${key}`);
     process.exit(1);
   }
 }
@@ -25,7 +29,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: 'Server error' });
 });
 
-app.listen(3000);
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log('Server running on port', PORT));
 
 db.query('SELECT 1').catch((err) => console.error('Database failed:', err));
-
