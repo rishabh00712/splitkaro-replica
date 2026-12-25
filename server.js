@@ -24,12 +24,23 @@ app.use('/home', requireLogin, require('./routes/home'));
 app.use('/friends', requireLogin, require('./routes/friends'));
 app.use('/groups', requireLogin, require('./routes/groups'));           // groups.js
 app.use('/groups/:groupId', requireLogin, require('./routes/group'));   // group.js
+
 app.use((err, req, res, next) => {
   console.error('ERROR on', req.method, req.originalUrl, err);
   res.status(500).json({ message: 'Server error' });
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Server running on port', PORT));
+app.listen(PORT, () => {
+  console.log('Server running on port', PORT);
+
+  // Keep-alive: ping ourselves every 10 minutes
+  const url = process.env.RENDER_EXTERNAL_URL; // set by Render automatically
+  if (url) {
+    setInterval(() => {
+      fetch(url).catch((err) => console.error('Keep-alive failed:', err.message));
+    }, 10 * 60 * 1000);
+  }
+});
 
 db.query('SELECT 1').catch((err) => console.error('Database failed:', err));
