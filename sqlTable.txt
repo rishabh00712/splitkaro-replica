@@ -1,0 +1,93 @@
+CREATE TABLE users (
+  id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name VARCHAR(100),                       -- empty until entered after first OTP
+  email VARCHAR(255) NOT NULL UNIQUE,
+  notifications_seen_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE otps (
+  email VARCHAR(255) PRIMARY KEY,
+  otp_hash TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  attempts INT
+);
+
+CREATE TABLE sessions (
+  id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE friendships (
+  id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  sender_id INT NOT NULL REFERENCES users(id),
+  receiver_id INT NOT NULL REFERENCES users(id),
+  status VARCHAR(10) NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'accepted', 'rejected')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (sender_id <> receiver_id)
+);
+
+-- only one row for any two users, in either direction
+CREATE UNIQUE INDEX friendships_pair
+  ON friendships (LEAST(sender_id, receiver_id), GREATEST(sender_id, receiver_id));
+
+CREATE TABLE expense_groups (
+  id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  created_by INT NOT NULL REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  type VARCHAR(10) NOT NULL DEFAULT 'other'
+);
+
+CREATE TABLE group_members (
+  group_id INT NOT NULL REFERENCES expense_groups(id) ON DELETE CASCADE,
+  user_id INT NOT NULL REFERENCES users(id),
+  joined_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (group_id, user_id)
+);
+
+CREATE TABLE expenses (
+  id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  group_id INT REFERENCES expense_groups(id) ON DELETE CASCADE,
+  title VARCHAR(150) NOT NULL,
+  total_paise BIGINT NOT NULL CHECK (total_paise > 0),
+  split_type VARCHAR(10) NOT NULL
+    CHECK (split_type IN ('equal', 'percentage', 'exact')),
+  created_by INT NOT NULL REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE expense_payers (
+  expense_id INT NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+  user_id INT NOT NULL REFERENCES users(id),
+  amount_paise BIGINT NOT NULL CHECK (amount_paise > 0),
+  PRIMARY KEY (expense_id, user_id)
+);
+
+CREATE TABLE expense_shares (
+  expense_id INT NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+  user_id INT NOT NULL REFERENCES users(id),
+  amount_paise BIGINT NOT NULL CHECK (amount_paise >= 0),
+  percentage NUMERIC(5,2),
+  PRIMARY KEY (expense_id, user_id)
+);
+
+CREATE TABLE payments (
+  id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  group_id INT REFERENCES expense_groups(id) ON DELETE CASCADE,
+  from_user INT NOT NULL REFERENCES users(id),
+  to_user INT NOT NULL REFERENCES users(id),
+  amount_paise BIGINT NOT NULL CHECK (amount_paise > 0),
+  status VARCHAR(10) NOT NULL DEFAULT 'completed'
+    CHECK (status IN ('completed', 'rejected')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (from_user <> to_user)
+);
+
+-- for faster searching
+CREATE INDEX ON group_members (user_id);
+CREATE INDEX ON expenses (group_id);
+CREATE INDEX ON payments (group_id);
